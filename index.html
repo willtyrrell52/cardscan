@@ -1,79 +1,46 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#050505">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Card Trainer">
-<link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon.svg">
-<title>Card Trainer</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#050505"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Card Vision">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.svg"><title>Card Vision</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;background:#050505;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif}
-body{min-height:100dvh}.wrap{max-width:700px;margin:auto;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom))}
-header{padding:18px 0 10px;display:flex;justify-content:space-between;align-items:center}h1{font-size:24px;margin:0}h2{font-size:18px;margin:22px 0 10px}
-.badge{font-size:12px;background:#202020;border:1px solid #333;padding:7px 10px;border-radius:99px}
-.card{background:#111;border:1px solid #292929;border-radius:18px;padding:15px;margin:12px 0}
-video{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;background:#000}
-.preview{position:relative}.guide{position:absolute;left:50%;top:50%;width:36%;aspect-ratio:2.5/3.5;transform:translate(-50%,-50%);border:2px solid rgba(255,255,255,.75);border-radius:8px;pointer-events:none}
-label{display:block;font-size:12px;color:#aaa;margin-bottom:6px}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
-select,button{width:100%;border:1px solid #383838;background:#202020;color:#fff;border-radius:11px;padding:12px;font-size:15px}button.primary{background:#fff;color:#000;border-color:#fff;font-weight:700}button:disabled{opacity:.4}
-.progress{height:8px;background:#252525;border-radius:9px;overflow:hidden;margin-top:10px}.bar{height:100%;width:0;background:#fff;transition:.15s}
-.stat{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center}.stat div{background:#191919;border-radius:12px;padding:10px}.num{font-size:20px;font-weight:700}.small{font-size:11px;color:#999}
-#message{font-size:13px;color:#aaa;line-height:1.45}.hidden{display:none}.classgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-height:260px;overflow:auto}.classgrid button{padding:9px 3px;font-size:12px}.classgrid button.done{border-color:#777;background:#292929}
-</style>
-</head>
+*{box-sizing:border-box}html,body{margin:0;background:#050505;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif}body{min-height:100dvh}
+.wrap{max-width:700px;margin:auto;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom))}
+header{height:62px;display:flex;justify-content:space-between;align-items:center}h1{font-size:24px;margin:0}.badge{font-size:12px;background:#202020;border:1px solid #333;padding:7px 10px;border-radius:99px}
+nav{display:grid;grid-template-columns:1fr 1fr;background:#171717;padding:4px;border-radius:13px;margin-bottom:12px}nav button{border:0;background:transparent;color:#aaa;border-radius:10px;padding:11px;font-size:14px}nav button.active{background:#fff;color:#000;font-weight:700}
+.card{background:#111;border:1px solid #292929;border-radius:18px;padding:15px;margin:12px 0}h2{font-size:18px;margin:4px 0 12px}.small{font-size:12px;color:#999;line-height:1.45}
+video{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;background:#000}.preview{position:relative}.guide{position:absolute;left:50%;top:50%;width:34%;aspect-ratio:2.5/3.5;transform:translate(-50%,-50%);border:2px solid rgba(255,255,255,.7);border-radius:9px;pointer-events:none}
+button,select{width:100%;border:1px solid #383838;background:#202020;color:#fff;border-radius:11px;padding:12px;font-size:15px}button.primary{background:#fff;color:#000;border-color:#fff;font-weight:700}button:disabled{opacity:.4}.row{display:flex;gap:8px}.row>*{flex:1}
+.stat{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center}.stat div{background:#191919;border-radius:12px;padding:10px}.num{font-size:20px;font-weight:700}.small2{font-size:11px;color:#999}
+.progress{height:8px;background:#252525;border-radius:9px;overflow:hidden;margin:10px 0}.bar{height:100%;width:0;background:#fff;transition:.15s}
+.classgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-height:230px;overflow:auto}.classgrid button{padding:8px 2px;font-size:11px}.classgrid button.done{border-color:#777;background:#292929}
+#resultOverlay{position:fixed;inset:0;z-index:10;pointer-events:none;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:calc(45px + env(safe-area-inset-bottom));background:linear-gradient(transparent 55%,rgba(0,0,0,.65))}
+#lastCard{font-size:48px;font-weight:800;letter-spacing:-2px;text-shadow:0 3px 20px #000}.confidence{font-size:13px;color:#ddd;margin-top:5px}
+.perfVideo{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}.perfControls{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:12px;right:12px;display:flex;justify-content:space-between;z-index:12}.perfControls button{width:auto;background:rgba(0,0,0,.55);backdrop-filter:blur(14px);border-color:rgba(255,255,255,.2);padding:10px 14px}
+.hidden{display:none!important}.danger{margin-top:8px}
+#log{font:11px monospace;color:#aaa;white-space:pre-wrap;max-height:100px;overflow:auto}
+</style></head>
 <body>
-<div class="wrap">
-<header><h1>Card Trainer</h1><div class="badge" id="modelStatus">No model</div></header>
-<div class="card">
-  <div class="preview"><video id="video" playsinline autoplay muted></video><div class="guide"></div></div>
-  <canvas id="capture" hidden></canvas>
-  <p id="message">Start the camera, choose a card, and hold its index inside the guide.</p>
+<div id="app">
+<div class="wrap" id="normalUI">
+<header><h1>Card Vision</h1><div class="badge" id="statusBadge">No Model</div></header>
+<nav><button id="trainingTab" class="active">Training</button><button id="performanceTab">Performance</button></nav>
+
+<section id="trainingView">
+<div class="card"><div class="preview"><video id="video" playsinline autoplay muted></video><div class="guide"></div></div><p id="message" class="small">Start the camera, choose a card, and capture examples.</p></div>
+<div class="card"><h2>1. Capture training data</h2><div class="row"><div><label class="small">Card</label><select id="cardSelect"></select></div><div><label class="small">Samples</label><select id="sampleCount"><option>10</option><option selected>20</option><option>30</option><option>50</option></select></div></div><br><div class="row"><button id="cameraBtn" class="primary">Start Camera</button><button id="stopBtn">Turn Off Camera</button></div><button id="captureBtn" disabled>Capture Samples</button><div class="progress"><div class="bar" id="captureBar"></div></div></div>
+<div class="card"><h2>Training Set</h2><div class="stat"><div><div class="num" id="totalSamples">0</div><div class="small2">samples</div></div><div><div class="num" id="classesCount">0</div><div class="small2">classes</div></div><div><div class="num" id="coverage">0%</div><div class="small2">coverage</div></div></div><br><div class="classgrid" id="classGrid"></div></div>
+<div class="card"><h2>2. Train / Update Model</h2><p id="trainInfo" class="small">The model is stored on this device. You do not need to retrain after reopening the app unless you add new training data.</p><button id="trainBtn" class="primary">Train Model</button><div class="progress"><div class="bar" id="trainBar"></div></div></div>
+<div class="card"><h2>3. Test</h2><button id="testBtn" disabled>Run Recognition</button><div id="prediction" style="font-size:28px;font-weight:700;text-align:center;padding:18px 0">—</div></div>
+<div class="card"><h2>Storage & Troubleshooting</h2><p class="small">Training samples and the trained model are stored locally on this installed app. If the model says “No Model” after reopening, tap “Reload Saved Model.”</p><div class="row"><button id="reloadBtn">Reload Saved Model</button><button id="exportBtn">Export Data</button></div><button id="clearBtn" class="danger">Clear All Training Data + Model</button><div id="log"></div></div>
+</section>
+
+<section id="performanceView" class="hidden">
+<div class="card"><h2>Performance Mode</h2><p class="small">Start the camera and point it at a card. The most recently recognized card remains on screen.</p><button id="perfStart" class="primary">Start Performance Camera</button></div>
+</section>
 </div>
 
-<div class="card">
-<h2>1. Capture training data</h2>
-<div class="row">
-<div><label>Card to capture</label><select id="cardSelect"></select></div>
-<div><label>Samples</label><select id="sampleCount"><option>10</option><option selected>20</option><option>30</option><option>50</option></select></div>
+<div id="perfScreen" class="hidden"><video id="perfVideo" class="perfVideo" playsinline autoplay muted></video><canvas id="perfCanvas" hidden></canvas><div class="perfControls"><button id="perfBack">Training</button><button id="perfStop">Turn Off Camera</button></div><div id="resultOverlay"><div id="lastCard">—</div><div class="confidence" id="perfConfidence">Waiting for a card…</div></div></div>
 </div>
-<button id="cameraBtn" class="primary">Start Camera</button>
-<button id="captureBtn" disabled>Capture Samples</button>
-<div class="progress"><div class="bar" id="captureBar"></div></div>
-</div>
-
-<div class="card">
-<h2>Training set</h2>
-<div class="stat">
-<div><div class="num" id="totalSamples">0</div><div class="small">samples</div></div>
-<div><div class="num" id="classesCount">0</div><div class="small">classes</div></div>
-<div><div class="num" id="coverage">0%</div><div class="small">coverage</div></div>
-</div>
-<div class="classgrid" id="classGrid"></div>
-</div>
-
-<div class="card">
-<h2>2. Train model</h2>
-<p id="trainInfo" class="small">For a useful first model, capture at least 15–30 samples per card. You can train a smaller subset first to test the pipeline.</p>
-<button id="trainBtn" class="primary">Train Model</button>
-<div class="progress"><div class="bar" id="trainBar"></div></div>
-</div>
-
-<div class="card">
-<h2>3. Test</h2>
-<button id="testBtn" disabled>Run Recognition</button>
-<div id="prediction" style="font-size:28px;font-weight:700;text-align:center;padding:18px 0">—</div>
-</div>
-
-<div class="card">
-<button id="exportBtn">Export Training Data</button>
-<button id="clearBtn">Clear All Training Data</button>
-</div>
-</div>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
-<script src="app.js"></script>
-</body>
-</html>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script><script src="app.js"></script></body></html>

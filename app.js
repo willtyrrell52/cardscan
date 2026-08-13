@@ -1,130 +1,112 @@
-const RANKS=["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
-const SUITS=[["S","♠"],["H","♥"],["D","♦"],["C","♣"]];
-const CLASSES=[];
-for(const [s,sym] of SUITS) for(const r of RANKS) CLASSES.push({id:r+s,name:`${r} OF ${sym}`,key:r+s});
-const KEY="card-training-v1";
+const RANKS=["A","2","3","4","5","6","7","8","9","10","J","Q","K"],SUITS=[["S","♠"],["H","♥"],["D","♦"],["C","♣"]];
+const CLASSES=[];for(const [s,sym] of SUITS)for(const r of RANKS)CLASSES.push({id:r+s,name:`${r} OF ${sym}`});
+const DATA_KEY="cv-training-v2", MODEL_KEY="indexeddb://card-vision-v2", META_KEY="cv-model-meta-v2";
+let samples=loadData(),model=null,stream=null,perfStream=null,running=false,capturing=false,lastPrediction=-1,lastPredictionAt=0;
 
-const video=document.querySelector("#video"), canvas=document.querySelector("#capture"), ctx=canvas.getContext("2d");
-const cardSelect=document.querySelector("#cardSelect"), sampleCount=document.querySelector("#sampleCount");
-const cameraBtn=document.querySelector("#cameraBtn"), captureBtn=document.querySelector("#captureBtn");
-const trainBtn=document.querySelector("#trainBtn"), testBtn=document.querySelector("#testBtn");
-const msg=document.querySelector("#message"), modelStatus=document.querySelector("#modelStatus");
-const totalEl=document.querySelector("#totalSamples"), classesEl=document.querySelector("#classesCount"), coverageEl=document.querySelector("#coverage");
-const classGrid=document.querySelector("#classGrid"), capBar=document.querySelector("#captureBar"), trainBar=document.querySelector("#trainBar");
-const prediction=document.querySelector("#prediction");
-let stream=null, running=false, samples=loadSamples(), model=null;
-
-for(const c of CLASSES){const o=document.createElement("option");o.value=c.id;o.textContent=c.name;cardSelect.appendChild(o)}
-function loadSamples(){try{return JSON.parse(localStorage.getItem(KEY)||"{}")}catch{return {}}}
-function saveSamples(){localStorage.setItem(KEY,JSON.stringify(samples))}
+const $=id=>document.getElementById(id);
+for(const c of CLASSES){let o=document.createElement("option");o.value=c.id;o.textContent=c.name;$("cardSelect").appendChild(o)}
+function loadData(){try{return JSON.parse(localStorage.getItem(DATA_KEY)||"{}")}catch(e){return {}}}
+function saveData(){localStorage.setItem(DATA_KEY,JSON.stringify(samples))}
+function log(x){$("log").textContent=(x+"\n"+$("log").textContent).slice(0,3000)}
 function refresh(){
-  let total=0, classes=0;
-  classGrid.innerHTML="";
-  for(const c of CLASSES){
-    const n=(samples[c.id]||[]).length; total+=n;if(n)classes++;
-    const b=document.createElement("button");b.textContent=`${c.name} ${n?`· ${n}`:""}`;if(n)b.className="done";
-    b.onclick=()=>{cardSelect.value=c.id;window.scrollTo({top:0,behavior:"smooth"})};classGrid.appendChild(b);
-  }
-  totalEl.textContent=total;classesEl.textContent=classes;coverageEl.textContent=Math.round(classes/52*100)+"%";
+ let total=0,classes=0;$("classGrid").innerHTML="";
+ for(const c of CLASSES){let n=(samples[c.id]||[]).length;total+=n;if(n)classes++;let b=document.createElement("button");b.textContent=`${c.name}${n?" · "+n:""}`;if(n)b.className="done";b.onclick=()=>{$("cardSelect").value=c.id};$("classGrid").appendChild(b)}
+ $("totalSamples").textContent=total;$("classesCount").textContent=classes;$("coverage").textContent=Math.round(classes/52*100)+"%";
 }
 refresh();
 
 async function startCamera(){
- try{
-  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:1920}},audio:false});
-  video.srcObject=stream;await video.play();running=true;cameraBtn.textContent="Camera Ready";captureBtn.disabled=false;
-  msg.textContent="Hold the selected card with its index inside the guide. Move it slightly between samples.";
- }catch(e){msg.textContent="Camera failed. Use HTTPS and allow camera access.";console.error(e)}
+ if(stream)stopCamera();
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:1920}},audio:false});$("video").srcObject=stream;await $("video").play();running=true;$("captureBtn").disabled=false;$("message").textContent="Camera ready. Hold the selected card's index inside the guide.";log("Camera started")}
+ catch(e){$("message").textContent="Camera failed: "+e.message;log("Camera error "+e.message)}
 }
-cameraBtn.onclick=startCamera;
+function stopCamera(){running=false;$("captureBtn").disabled=true;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$("video").srcObject=null;$("message").textContent="Camera off.";log("Camera stopped")}
+$("cameraBtn").onclick=startCamera;$("stopBtn").onclick=stopCamera;
 
-function getIndexCrop(){
- const w=video.videoWidth,h=video.videoHeight;
- if(!w||!h)return null;
- // Portrait index region: upper-left corner of the central card guide.
- const cw=Math.floor(w*.20), ch=Math.floor(h*.27);
- const sx=Math.floor(w*.22), sy=Math.floor(h*.17);
- canvas.width=64;canvas.height=64;
- ctx.fillStyle="#fff";ctx.fillRect(0,0,64,64);
- ctx.drawImage(video,sx,sy,cw,ch,0,0,64,64);
- return ctx.getImageData(0,0,64,64);
+function getImage(video,canvas){
+ const w=video.videoWidth,h=video.videoHeight;if(!w||!h)return null;
+ const cw=Math.floor(w*.22),ch=Math.floor(h*.30),sx=Math.floor(w*.20),sy=Math.floor(h*.13);
+ canvas.width=64;canvas.height=64;const c=canvas.getContext("2d",{willReadFrequently:true});c.fillStyle="#fff";c.fillRect(0,0,64,64);c.drawImage(video,sx,sy,cw,ch,0,0,64,64);return c.getImageData(0,0,64,64)
 }
-function imageToArray(img,augment=false){
- const a=new Float32Array(64*64);
- for(let i=0;i<a.length;i++){
-   const j=i*4,r=img.data[j],g=img.data[j+1],b=img.data[j+2];
-   a[i]=(0.299*r+0.587*g+0.114*b)/255;
- }
- return a;
-}
-function capture(){
- if(!running)return;
- const label=cardSelect.value,n=Number(sampleCount.value);
- samples[label]=samples[label]||[];
- let i=0;
- const timer=setInterval(()=>{
-   const img=getIndexCrop();if(!img)return;
-   samples[label].push(Array.from(imageToArray(img)));
-   i++;capBar.style.width=(i/n*100)+"%";msg.textContent=`Capturing ${CLASSES.find(x=>x.id===label).name}: ${i}/${n}`;
-   if(i>=n){clearInterval(timer);saveSamples();refresh();capBar.style.width="0";msg.textContent="Capture complete. Move to another card or train the model."}
- },180);
-}
-captureBtn.onclick=capture;
+function toArray(img){const a=new Float32Array(4096);for(let i=0;i<a.length;i++){let j=i*4;a[i]=(0.299*img.data[j]+.587*img.data[j+1]+.114*img.data[j+2])/255}return a}
 
-function tensors(){
- const xs=[],ys=[];
- for(let ci=0;ci<CLASSES.length;ci++){
-   const arr=samples[CLASSES[ci].id]||[];
-   for(const s of arr){xs.push(s);ys.push(ci)}
- }
- return {xs,ys};
+async function captureSamples(){
+ if(capturing||!running)return;capturing=true;$("captureBtn").disabled=true;
+ const label=$("cardSelect").value,n=+$("sampleCount").value;samples[label]=samples[label]||[];
+ for(let i=0;i<n;i++){const img=getImage($("video"),$("capture"));if(img)samples[label].push(Array.from(toArray(img)));$("captureBar").style.width=((i+1)/n*100)+"%";$("message").textContent=`Capturing ${CLASSES.find(x=>x.id===label).name}: ${i+1}/${n}`;await new Promise(r=>setTimeout(r,150))}
+ saveData();refresh();$("captureBar").style.width="0";$("captureBtn").disabled=false;capturing=false;$("message").textContent="Capture complete. Training data is saved on this device.";log("Captured "+n+" samples for "+label)
 }
+$("captureBtn").onclick=captureSamples;
+
+function dataset(){let xs=[],ys=[];for(let i=0;i<52;i++){for(const s of (samples[CLASSES[i].id]||[])){xs.push(s);ys.push(i)}}return{xs,ys}}
 
 async function train(){
- const {xs,ys}=tensors();
- if(xs.length<52 || new Set(ys).size<2){msg.textContent="Capture at least two classes before training.";return}
- trainBtn.disabled=true;testBtn.disabled=true;
- msg.textContent=`Training on ${xs.length} samples across ${new Set(ys).size} classes…`;
- const x=tf.tensor2d(xs,[xs.length,4096]).reshape([xs.length,64,64,1]);
- const y=tf.oneHot(tf.tensor1d(ys,"int32"),52);
- model=tf.sequential();
- model.add(tf.layers.conv2d({inputShape:[64,64,1],filters:8,kernelSize:5,activation:"relu",strides:2}));
- model.add(tf.layers.maxPooling2d({poolSize:2,strides:2}));
- model.add(tf.layers.conv2d({filters:16,kernelSize:3,activation:"relu"}));
- model.add(tf.layers.globalAveragePooling2d({}));
- model.add(tf.layers.dense({units:52,activation:"softmax"}));
- model.compile({optimizer:tf.train.adam(.001),loss:"categoricalCrossentropy",metrics:["accuracy"]});
- await model.fit(x,y,{epochs:18,batchSize:32,shuffle:true,callbacks:{
-   onEpochEnd:(epoch,logs)=>{trainBar.style.width=((epoch+1)/18*100)+"%";msg.textContent=`Epoch ${epoch+1}/18 · accuracy ${(logs.acc*100).toFixed(1)}%`}
- }});
- await model.save("indexeddb://card-vision-model");
- modelStatus.textContent="Model ready";testBtn.disabled=false;trainBtn.disabled=false;
- x.dispose();y.dispose();msg.textContent="Model saved on this device. You can close and reopen the app.";
+ const {xs,ys}=dataset(),unique=new Set(ys);
+ if(xs.length<40||unique.size<2){$("message").textContent="Need at least 40 samples across 2+ cards.";return}
+ $("trainBtn").disabled=true;$("testBtn").disabled=true;$("trainBar").style.width="0";
+ try{
+  if(model){model.dispose();model=null}
+  const x=tf.tensor4d(xs,[xs.length,64,64,1]),y=tf.oneHot(tf.tensor1d(ys,"int32"),52);
+  model=tf.sequential({layers:[
+   tf.layers.conv2d({inputShape:[64,64,1],filters:12,kernelSize:5,strides:2,activation:"relu"}),
+   tf.layers.maxPooling2d({poolSize:2,strides:2}),
+   tf.layers.conv2d({filters:24,kernelSize:3,activation:"relu"}),
+   tf.layers.globalAveragePooling2d({}),
+   tf.layers.dense({units:52,activation:"softmax"})
+  ]});
+  model.compile({optimizer:tf.train.adam(.0008),loss:"categoricalCrossentropy",metrics:["accuracy"]});
+  const epochs=25;
+  await model.fit(x,y,{epochs,batchSize:Math.min(32,xs.length),shuffle:true,validationSplit:unique.size>=4?.15:0,callbacks:{
+   onEpochEnd:(e,l)=>{$("trainBar").style.width=((e+1)/epochs*100)+"%";$("message").textContent=`Training ${e+1}/${epochs} · accuracy ${((l.acc??l.accuracy)*100).toFixed(1)}%`;return null}
+  }});
+  const saveResult=await model.save(MODEL_KEY);
+  localStorage.setItem(META_KEY,JSON.stringify({samples:xs.length,classes:[...unique],trainedAt:Date.now(),saveResult}));
+  $("statusBadge").textContent="Model Ready";$("testBtn").disabled=false;
+  $("message").textContent="Model trained and saved. You can turn off the camera and close the app.";log("Model saved successfully");
+  x.dispose();y.dispose();
+ }catch(e){console.error(e);log("TRAIN ERROR: "+e.stack);$("message").textContent="Training failed: "+e.message}
+ $("trainBtn").disabled=false;
 }
 
-async function loadModel(){
- try{model=await tf.loadLayersModel("indexeddb://card-vision-model");modelStatus.textContent="Model ready";testBtn.disabled=false;return true}catch{return false}
+async function loadSavedModel(){
+ $("reloadBtn").disabled=true;$("statusBadge").textContent="Loading…";
+ try{if(model)model.dispose();model=await tf.loadLayersModel(MODEL_KEY);$("statusBadge").textContent="Model Ready";$("testBtn").disabled=false;$("message").textContent="Saved model loaded.";log("Saved model loaded");return true}
+ catch(e){$("statusBadge").textContent="No Model";$("testBtn").disabled=true;log("LOAD ERROR: "+e.message);$("message").textContent="No saved model found. Capture data and train one.";return false}
+ finally{$("reloadBtn").disabled=false}
 }
-trainBtn.onclick=train;
+$("trainBtn").onclick=train;$("reloadBtn").onclick=loadSavedModel;
 
-async function recognize(){
- if(!model){msg.textContent="Train a model first.";return}
- const img=getIndexCrop();if(!img)return;
- const arr=imageToArray(img);
- const x=tf.tensor4d(arr,[1,64,64,1]);
- const p=model.predict(x);const vals=await p.data();x.dispose();p.dispose();
- let best=0;for(let i=1;i<vals.length;i++)if(vals[i]>vals[best])best=i;
- prediction.textContent=`${CLASSES[best].name} · ${(vals[best]*100).toFixed(0)}%`;
+async function predictFrom(video,canvas){
+ if(!model)return null;const img=getImage(video,canvas);if(!img)return null;const x=tf.tensor4d(toArray(img),[1,64,64,1]);const p=model.predict(x);const vals=await p.data();x.dispose();p.dispose();let best=0;for(let i=1;i<52;i++)if(vals[i]>vals[best])best=i;return{index:best,confidence:vals[best]}
 }
-testBtn.onclick=recognize;
+async function test(){const r=await predictFrom($("video"),$("capture"));if(r)$("prediction").textContent=`${CLASSES[r.index].name} · ${(r.confidence*100).toFixed(0)}%`}
+$("testBtn").onclick=test;
 
-document.querySelector("#exportBtn").onclick=()=>{
- const blob=new Blob([JSON.stringify(samples)],{type:"application/json"});
- const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="card-training-data.json";a.click();
-};
-document.querySelector("#clearBtn").onclick=()=>{
- if(confirm("Delete all captured training samples?")){samples={};saveSamples();refresh();msg.textContent="Training data cleared."}
-};
+function switchMode(mode){
+ $("trainingTab").classList.toggle("active",mode==="training");$("performanceTab").classList.toggle("active",mode==="performance");
+ $("trainingView").classList.toggle("hidden",mode!=="training");$("performanceView").classList.toggle("hidden",mode!=="performance");
+ if(mode==="performance")stopCamera();
+}
+$("trainingTab").onclick=()=>switchMode("training");$("performanceTab").onclick=()=>switchMode("performance");
 
-loadModel();
-if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+async function startPerformance(){
+ if(!model){$("message").textContent="Train or load a model first.";return}
+ if(perfStream)stopPerformance();
+ try{perfStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:1920}},audio:false});$("perfVideo").srcObject=perfStream;await $("perfVideo").play();$("normalUI").classList.add("hidden");$("perfScreen").classList.remove("hidden");requestAnimationFrame(perfLoop)}
+ catch(e){alert("Camera failed: "+e.message)}
+}
+function stopPerformance(){if(perfStream){perfStream.getTracks().forEach(t=>t.stop());perfStream=null}$("perfVideo").srcObject=null}
+async function perfLoop(t){
+ if(!perfStream)return;
+ if(t-(perfLoop.last||0)>180){perfLoop.last=t;try{const r=await predictFrom($("perfVideo"),$("perfCanvas"));if(r&&r.confidence>.72){$("lastCard").textContent=CLASSES[r.index].name;$("perfConfidence").textContent=`${Math.round(r.confidence*100)}% confidence`}}catch(e){log("PREDICT ERROR "+e.message)}}
+ requestAnimationFrame(perfLoop)
+}
+$("perfStart").onclick=startPerformance;$("perfBack").onclick=()=>{stopPerformance();$("perfScreen").classList.add("hidden");$("normalUI").classList.remove("hidden");switchMode("training")};$("perfStop").onclick=()=>{$("perfScreen").classList.add("hidden");$("normalUI").classList.remove("hidden");stopPerformance()};
+
+$("exportBtn").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(samples)],{type:"application/json"}));a.download="card-training-data.json";a.click()};
+$("clearBtn").onclick=async()=>{if(!confirm("Delete all training data and the saved model?"))return;samples={};saveData();try{await tf.io.removeModel(MODEL_KEY)}catch{};localStorage.removeItem(META_KEY);if(model){model.dispose();model=null}$("statusBadge").textContent="No Model";$("testBtn").disabled=true;refresh();$("message").textContent="Everything cleared."};
+
+window.addEventListener("pagehide",()=>{stopCamera();stopPerformance()});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){stopCamera();stopPerformance()}});
+
+loadSavedModel();
